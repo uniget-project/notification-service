@@ -1,0 +1,98 @@
+name: uniget-notification
+
+x-notification-env: &notification-env
+  DB_HOST: notification-db
+  DB_PORT: "5432"
+  DB_NAME: notification_db
+  DB_USER: ${DB_USER:-uniget}
+  DB_PASSWORD: ${DB_PASSWORD:?Copy .env.example to .env and set DB_PASSWORD}
+  SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env (same as auth-service)}
+  ALGORITHM: HS256
+  REDIS_URL: ${REDIS_URL:-redis://queue-redis:6379/0}
+  CONSUMER_GROUP: notification-service
+  CONSUMER_NAME: ${CONSUMER_NAME:-notification-worker-1}
+  STREAM_BLOCK_MS: ${STREAM_BLOCK_MS:-5000}
+  STREAM_BATCH_SIZE: ${STREAM_BATCH_SIZE:-10}
+  STREAM_CLAIM_IDLE_MS: ${STREAM_CLAIM_IDLE_MS:-30000}
+  STREAM_MAX_DELIVERIES: ${STREAM_MAX_DELIVERIES:-5}
+  MAIL_STREAM: ${MAIL_STREAM:-mail:outbox}
+  MAIL_DEAD_STREAM: ${MAIL_DEAD_STREAM:-mail:outbox:dead}
+  MAIL_MAX_AGE_SEC: ${MAIL_MAX_AGE_SEC:-600}
+  MAIL_MAX_DELIVERIES: ${MAIL_MAX_DELIVERIES:-20}
+  MAIL_SENT_TTL_SEC: ${MAIL_SENT_TTL_SEC:-86400}
+  NOTIFICATION_STREAM: ${NOTIFICATION_STREAM:-notification.requested}
+  NOTIFICATION_DEAD_STREAM: ${NOTIFICATION_DEAD_STREAM:-notification.requested:dead}
+  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  SMTP_PORT: ${SMTP_PORT:-1025}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+  SMTP_SSL: ${SMTP_SSL:-false}
+  SMTP_TIMEOUT_SEC: ${SMTP_TIMEOUT_SEC:-10}
+  MAIL_FROM: ${MAIL_FROM:-Uniget <no-reply@uniget.local>}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173,http://localhost:8080}
+  DEBUG: "false"
+
+services:
+  notification:
+    build: .
+    ports: ["127.0.0.1:${NOTIFICATION_PORT:-8002}:8000"]
+    volumes:
+      - ./migrations:/service/migrations
+    environment: *notification-env
+    depends_on:
+      notification-db: {condition: service_healthy}
+    networks:
+      default:
+      uniget:
+        aliases: [uniget_notification_api]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 30s
+    restart: unless-stopped
+
+  notification-worker:
+    build: .
+    command: ["python", "-m", "app.workers.main"]
+    environment: *notification-env
+    depends_on:
+      notification: {condition: service_healthy}
+    networks:
+      default:
+      uniget:
+    restart: unless-stopped
+
+  notification-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-uniget}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POSTGRES_DB: notification_db
+    volumes: [notification-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    profiles: [dev]
+    networks:
+      default:
+      uniget:
+    ports: ["127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"]
+    restart: unless-stopped
+
+
+networks:
+  uniget:
+    external: true
+    name: ${UNIGET_NETWORK:-uniget-services}
+
+volumes:
+  notification-data:

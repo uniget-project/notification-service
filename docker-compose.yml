@@ -57,6 +57,7 @@ services:
   notification-worker:
     build: .
     command: ["python", "-m", "app.workers.main"]
+    stop_grace_period: 30s
     environment: *notification-env
     depends_on:
       notification: {condition: service_healthy}

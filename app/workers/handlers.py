@@ -7,7 +7,13 @@ from pydantic import ValidationError
 
 from app.abstractions.errors import InvalidRecipientError, PermanentEventError
 from app.core.config import settings
-from app.schemas.events import NotificationRequestedEvent, VerifyCodeMailEvent
+from app.schemas.events import (
+    NotificationRequestedEvent,
+    UserBlockedEvent,
+    UserRegisteredEvent,
+    UserUnblockedEvent,
+    VerifyCodeMailEvent,
+)
 from app.services.email_service import EmailService
 from app.services.notification_service import NotificationService
 
@@ -71,4 +77,68 @@ class NotificationRequestedHandler:
                 title=event.title,
                 body=event.body,
                 data=event.data,
+            )
+
+
+class UserRegisteredHandler:
+    def __init__(self, scope: NotificationServiceScope) -> None:
+        self._scope = scope
+
+    async def handle(self, message_id: str, fields: dict[str, str]) -> None:
+        try:
+            event = UserRegisteredEvent.model_validate(fields)
+        except ValidationError as exc:
+            raise PermanentEventError("Invalid user.registered event") from exc
+
+        async with self._scope() as service:
+            await service.create(
+                event_id=str(event.event_id),
+                user_id=event.user_id,
+                type="welcome",
+                title="Добро пожаловать в Uniget",
+                body=(
+                    f"{event.username}, рады видеть вас! "
+                    "Заполните профиль, чтобы подобрать вузы."
+                ),
+                data=None,
+            )
+
+
+class UserBlockedHandler:
+    def __init__(self, email: EmailService) -> None:
+        self._email = email
+
+    async def handle(self, message_id: str, fields: dict[str, str]) -> None:
+        try:
+            event = UserBlockedEvent.model_validate(fields)
+        except ValidationError as exc:
+            raise PermanentEventError("Invalid user.blocked event") from exc
+
+        try:
+            await self._email.send_blocked_notice(
+                event_id=str(event.event_id),
+                email=str(event.email),
+            )
+        except InvalidRecipientError as exc:
+            raise PermanentEventError(str(exc)) from exc
+
+
+class UserUnblockedHandler:
+    def __init__(self, scope: NotificationServiceScope) -> None:
+        self._scope = scope
+
+    async def handle(self, message_id: str, fields: dict[str, str]) -> None:
+        try:
+            event = UserUnblockedEvent.model_validate(fields)
+        except ValidationError as exc:
+            raise PermanentEventError("Invalid user.unblocked event") from exc
+
+        async with self._scope() as service:
+            await service.create(
+                event_id=str(event.event_id),
+                user_id=event.user_id,
+                type="unblocked",
+                title="Аккаунт разблокирован",
+                body="Доступ к Uniget восстановлен.",
+                data=None,
             )

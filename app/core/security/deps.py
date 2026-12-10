@@ -3,7 +3,9 @@ import uuid
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core.config import settings
 from app.core.security.tokens import JWTTokenProvider
+from app.db.redis import RedisDep
 from app.schemas.user import UserPayload
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -16,6 +18,7 @@ def get_token_provider() -> JWTTokenProvider:
 
 
 async def get_current_user(
+    redis: RedisDep,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     tokens: JWTTokenProvider = Depends(get_token_provider),
 ) -> UserPayload:
@@ -37,9 +40,13 @@ async def get_current_user(
         raise credentials_exception
 
     try:
-        return UserPayload(
+        user = UserPayload(
             user_id=uuid.UUID(str(user_id)),
             username=username,
         )
     except (ValueError, TypeError):
         raise credentials_exception
+
+    if await redis.sismember(settings.BLOCKED_USERS_KEY, str(user.user_id)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "User is blocked")
+    return user

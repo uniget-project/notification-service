@@ -33,6 +33,15 @@ class Settings(BaseSettings):
     NOTIFICATION_STREAM: str = "notification.requested"
     NOTIFICATION_DEAD_STREAM: str = "notification.requested:dead"
 
+    USER_REGISTERED_STREAM: str = "user.registered"
+    USER_REGISTERED_DEAD_STREAM: str = "user.registered:dead"
+    USER_BLOCKED_STREAM: str = "user.blocked"
+    USER_BLOCKED_DEAD_STREAM: str = "user.blocked:dead"
+    USER_UNBLOCKED_STREAM: str = "user.unblocked"
+    USER_UNBLOCKED_DEAD_STREAM: str = "user.unblocked:dead"
+
+    BLOCKED_USERS_KEY: str = "auth:blocked_users"
+
     SMTP_HOST: str = "mailpit"
     SMTP_PORT: int = 1025
     SMTP_USERNAME: str = ""

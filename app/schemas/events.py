@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -27,3 +28,23 @@ class NotificationRequestedEvent(BaseModel):
         if isinstance(value, str):
             return json.loads(value)
         return value
+
+
+class UserRegisteredEvent(BaseModel):
+    event_id: uuid.UUID
+    user_id: uuid.UUID
+    username: str = Field(..., min_length=1)
+    occurred_at: datetime
+
+
+class UserBlockedEvent(BaseModel):
+    event_id: uuid.UUID
+    user_id: uuid.UUID
+    email: EmailStr
+    occurred_at: datetime
+
+
+class UserUnblockedEvent(BaseModel):
+    event_id: uuid.UUID
+    user_id: uuid.UUID
+    occurred_at: datetime

@@ -11,7 +11,13 @@ from app.repositories.sent_mail import SentMailRepository
 from app.services.email_service import EmailService
 from app.services.notification_service import NotificationService
 from app.workers.consumer import StreamConsumer
-from app.workers.handlers import MailOutboxHandler, NotificationRequestedHandler
+from app.workers.handlers import (
+    MailOutboxHandler,
+    NotificationRequestedHandler,
+    UserBlockedHandler,
+    UserRegisteredHandler,
+    UserUnblockedHandler,
+)
 
 
 @asynccontextmanager
@@ -44,5 +50,25 @@ def build_consumers(redis: Redis) -> list[StreamConsumer]:
             stream=settings.NOTIFICATION_STREAM,
             dead_stream=settings.NOTIFICATION_DEAD_STREAM,
             handler=NotificationRequestedHandler(scope=notification_service_scope),
+        ),
+        StreamConsumer(
+            redis,
+            stream=settings.USER_REGISTERED_STREAM,
+            dead_stream=settings.USER_REGISTERED_DEAD_STREAM,
+            handler=UserRegisteredHandler(scope=notification_service_scope),
+        ),
+        StreamConsumer(
+            redis,
+            stream=settings.USER_BLOCKED_STREAM,
+            dead_stream=settings.USER_BLOCKED_DEAD_STREAM,
+            handler=UserBlockedHandler(email=build_email_service(redis)),
+            redact_fields=("email",),
+            max_deliveries=settings.MAIL_MAX_DELIVERIES,
+        ),
+        StreamConsumer(
+            redis,
+            stream=settings.USER_UNBLOCKED_STREAM,
+            dead_stream=settings.USER_UNBLOCKED_DEAD_STREAM,
+            handler=UserUnblockedHandler(scope=notification_service_scope),
         ),
     ]

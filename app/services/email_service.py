@@ -8,6 +8,12 @@ VERIFY_CODE_BODY = (
     "Если вы не регистрировались в Uniget, просто проигнорируйте это письмо."
 )
 
+BLOCKED_SUBJECT = "Аккаунт Uniget заблокирован"
+BLOCKED_BODY = (
+    "Ваш аккаунт в Uniget заблокирован.\n\n"
+    "Если вы считаете, что это ошибка, обратитесь в поддержку Uniget."
+)
+
 
 class EmailService:
     def __init__(self, sender: IMailSender, sent: SentMailRepository) -> None:
@@ -21,18 +27,30 @@ class EmailService:
         email: str,
         code: str,
     ) -> None:
-        if await self._sent.is_sent(message_id):
+        await self._send_once(
+            message_id,
+            to=email,
+            subject=VERIFY_CODE_SUBJECT,
+            body=VERIFY_CODE_BODY.format(code=code),
+        )
+
+    async def send_blocked_notice(self, *, event_id: str, email: str) -> None:
+        await self._send_once(
+            event_id,
+            to=email,
+            subject=BLOCKED_SUBJECT,
+            body=BLOCKED_BODY,
+        )
+
+    async def _send_once(self, key: str, *, to: str, subject: str, body: str) -> None:
+        if await self._sent.is_sent(key):
             return
-        if not await self._sent.try_lock(message_id):
+        if not await self._sent.try_lock(key):
             raise MailDeliveryError("Mail is being sent by another worker")
 
         try:
-            await self._sender.send(
-                to=email,
-                subject=VERIFY_CODE_SUBJECT,
-                body=VERIFY_CODE_BODY.format(code=code),
-            )
+            await self._sender.send(to=to, subject=subject, body=body)
         except Exception:
-            await self._sent.unlock(message_id)
+            await self._sent.unlock(key)
             raise
-        await self._sent.mark_sent(message_id)
+        await self._sent.mark_sent(key)
